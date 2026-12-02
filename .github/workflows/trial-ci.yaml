@@ -1,0 +1,52 @@
+name: Trial CI & CODEOWNERS Guard
+on:
+  pull_request:
+    branches:
+      - codeowners-trial
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  trial-quick-check:
+    name: trial-quick-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fast PR check (test Re-run jobs / Approve and run)
+        run: |
+          echo "Trial quick check passed for PR #${{ github.event.pull_request.number }}"
+          echo "Author: ${{ github.event.pull_request.user.login }}"
+          echo "Base: ${{ github.base_ref }} <- Head: ${{ github.head_ref }}"
+
+  verify-codeowners:
+    name: verify-codeowners
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout base branch CODEOWNERS
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          sparse-checkout: .github/CODEOWNERS
+
+      - name: Assert mandatory guardrails in .github/CODEOWNERS
+        run: |
+          grep -Eq '^\* +' .github/CODEOWNERS || { echo "FAIL: missing catch-all * rule"; exit 1; }
+          grep -Eq '^/\.github/CODEOWNERS +' .github/CODEOWNERS || { echo "FAIL: missing /.github/CODEOWNERS lock"; exit 1; }
+          grep -Eq '^/api/ +' .github/CODEOWNERS || { echo "FAIL: missing /api/ rule"; exit 1; }
+          echo "OK: mandatory CODEOWNERS guardrails present"
+
+      - name: Validate CODEOWNERS via GitHub native API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "Checking GitHub native /codeowners/errors for ref=${{ github.base_ref }}..."
+          ERRORS=$(gh api "repos/${{ github.repository }}/codeowners/errors?ref=${{ github.base_ref }}" --jq '.errors')
+          COUNT=$(echo "$ERRORS" | jq 'length')
+          echo "Error count: $COUNT"
+          if [ "$COUNT" -gt 0 ]; then
+            echo "$ERRORS" | jq -r '.[] | "Line \(.line): \(.kind) - \(.suggestion)"'
+            echo "::warning::CODEOWNERS has $COUNT unresolved owner(s) (expected until @annapendleton accepts invite)"
+            exit 1
+          fi
+          echo "OK: 0 CODEOWNERS errors reported by GitHub!"
