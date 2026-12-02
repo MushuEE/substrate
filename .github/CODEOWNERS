@@ -1,0 +1,38 @@
+# ==============================================================================
+# Agent Substrate CODEOWNERS Trial (Option 1: GitHub-Native Hardened Write)
+# Personas simulated on MushuEE/substrate (target branch: codeowners-trial):
+#   @MushuEE       -> Project Maintainer + API Approver + Security Approver
+#   @annapendleton -> Area 7 (Dev Infra / Install / Tests) + Release Workflow Approver
+# ==============================================================================
+
+# 1. Catch-all fallback: Maintainers own everything by default.
+#    Prevents any uncovered file from being approved by an arbitrary Write user.
+* @MushuEE
+
+# 2. Strict Governance & Workflow Lock-down (last-match-wins overrides *)
+#    Area Approvers CANNOT edit CODEOWNERS or general workflows to escalate themselves.
+/.github/ @MushuEE
+/.github/CODEOWNERS @MushuEE
+
+# 3. Per-file Release Exception (impossible in directory-only Prow OWNERS)
+#    Allows Release Team (@annapendleton) + Maintainers to approve release.yaml
+#    without opening up pr-workflow.yaml or CODEOWNERS.
+/.github/workflows/release.yaml @MushuEE @annapendleton
+
+# 4. Strict Public API tree (dedicated API Approvers only)
+/api/ @MushuEE
+/pkg/proto/ @MushuEE
+/pkg/client/ @MushuEE
+
+# 5. Area 7: Dev Infra, Install, CI Scripts & Tests (Common Approver test)
+#    A PR touching /hack/ + /tools/ needs 1 approval from @annapendleton OR @MushuEE.
+/hack/ @MushuEE @annapendleton
+/tools/ @MushuEE @annapendleton
+/cmd/ate-setup/ @MushuEE @annapendleton
+/manifests/ate-install/ @MushuEE @annapendleton
+/internal/e2e/ @MushuEE @annapendleton
+
+# 6. Disjoint Approval Demo Directory (Tim #2 test)
+#    A PR touching BOTH /api/ (@MushuEE) AND /demos/ (@annapendleton)
+#    requires BOTH @MushuEE AND @annapendleton to approve!
+/demos/ @annapendleton
