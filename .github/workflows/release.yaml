@@ -199,3 +199,4 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         TAG: ${{ inputs.tag || github.ref_name }}
       run: .github/scripts/release/attach-binaries.sh bin/release
+# CODEOWNERS trial: harmless comment to test per-file /.github/workflows/release.yaml ownership
