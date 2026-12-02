@@ -20,7 +20,7 @@
 /.github/workflows/release.yaml @MushuEE @annapendleton
 
 # 4. Strict Public API tree (dedicated API Approvers only)
-/api/ @MushuEE
+/api/ @MushuEE @annapendleton
 /pkg/proto/ @MushuEE
 /pkg/client/ @MushuEE
 
