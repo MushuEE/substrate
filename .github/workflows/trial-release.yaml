@@ -1,0 +1,21 @@
+name: Trial Protected Release Environment Gate
+on:
+  pull_request:
+    branches:
+      - codeowners-trial
+    paths:
+      - '.github/workflows/release.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  gated-release-preview:
+    name: gated-release-preview (requires Maintainer env approval)
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - name: Protected release environment approved
+        run: |
+          echo "Deployment to protected 'release' environment was approved!"
+          echo "Triggered by PR #${{ github.event.pull_request.number }}"
