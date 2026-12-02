@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -108,7 +108,7 @@ func snapshotParts(tb testing.TB, src *os.File, logical int64) (groups [][]exten
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return planSparseParts(exts, populated, sparsePartCount(populated)), populated
+	return planSparseParts(exts, populated, sparsePartCount(populated, len(exts))), populated
 }
 
 func rangesBytes(ranges []extentRange) (n int64) {

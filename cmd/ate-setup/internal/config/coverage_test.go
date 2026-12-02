@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -29,6 +29,9 @@ var notFromASetting = map[string]bool{
 	"CloudSQL":                 true, // assembled from the ateapi.postgres.cloudsql.* settings
 	"PostgresOwnerRoleSet":     true,
 	"PostgresReadWriteRoleSet": true,
+	"HasInstallRecord":         true, // derived from the --config document shape
+	"FailedInstallRecord":      true, // derived from cluster.outcome in --config
+	"RecordedSubstrateVersion": true, // read from --config record metadata
 
 	// kindCluster.enabled feeds Kind, but the fixture sets it false to reach
 	// the cloud path, so its zero value here says nothing.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Copyright 2026 Google LLC
+# Copyright 2026 The Agent Substrate Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -98,6 +98,7 @@ function codegen::validation() {
             --readonly-pkg=google.golang.org/protobuf/types/known/timestamppb \
             --readonly-pkg=google.golang.org/protobuf/types/known/fieldmaskpb \
             --readonly-pkg=google.golang.org/protobuf/types/known/emptypb \
+            --validation-extensions-file=./.validation-extensions.yaml \
             "./${dir}"
     done
 }

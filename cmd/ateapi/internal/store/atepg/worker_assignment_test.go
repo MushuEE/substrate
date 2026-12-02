@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -89,7 +89,7 @@ func TestSaveWorker_RejectsAVanishedWorker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateWorker failed: %v", err)
 	}
-	if _, err := p.DeleteWorker(ctx, created.GetMetadata().GetName(), store.DeletePreconditions{}); err != nil {
+	if _, err := p.DeleteWorker(ctx, created.GetMetadata().GetName(), store.Precondition{}); err != nil {
 		t.Fatalf("DeleteWorker failed: %v", err)
 	}
 

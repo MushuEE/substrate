@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -142,4 +142,25 @@ func TestListActors_CrossScopePageToken(t *testing.T) {
 			t.Errorf("ListAtespaces with a worker page token = nil error, want an error")
 		}
 	}
+}
+
+func TestUpdateActor_DiscardsMetadataEdits(t *testing.T) {
+	ref := resources.ActorRef{Atespace: "team-a", Name: "a"}
+	testUpdateDiscardsMetadataEdits(t,
+		func(t *testing.T, s *Persistence) *ateapi.Actor {
+			created, err := s.CreateActor(t.Context(), &ateapi.Actor{
+				Metadata: &ateapi.ResourceMetadata{Atespace: ref.Atespace, Name: ref.Name},
+				Status:   &ateapi.ActorStatus{State: ateapi.ActorState_ACTOR_STATE_SUSPENDED},
+			})
+			if err != nil {
+				t.Fatalf("CreateActor failed: %v", err)
+			}
+			return created
+		},
+		func(ctx context.Context, s *Persistence, pc store.Precondition, mutate func(*ateapi.Actor) error) (*ateapi.Actor, error) {
+			return s.UpdateActor(ctx, ref, pc, mutate)
+		},
+		func(ctx context.Context, s *Persistence) (*ateapi.Actor, error) {
+			return s.GetActor(ctx, ref)
+		})
 }

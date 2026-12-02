@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -28,6 +28,8 @@ import (
 	"log/slog"
 	"strconv"
 	"sync"
+
+	"go.opentelemetry.io/otel/metric/noop"
 
 	"go.ate.dev/substrate/internal/ateworker/actornet"
 	"go.ate.dev/substrate/internal/atunnel"
@@ -76,7 +78,7 @@ type actor struct {
 // Start starts atunnel from cfg, as a worker's main does, and hosts actors
 // actors whose egress tunnels to gatewayAddress.
 func Start(ctx context.Context, cfg atunnel.Config, actors int, gatewayAddress string) (*Host, error) {
-	t, err := atunnel.Start(ctx, cfg, actornet.ActorHTTPUpstream)
+	t, err := atunnel.Start(ctx, cfg, actornet.ActorHTTPUpstream, noop.Meter{})
 	if err != nil {
 		return nil, err
 	}

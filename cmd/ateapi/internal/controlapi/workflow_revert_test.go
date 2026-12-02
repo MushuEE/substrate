@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -637,7 +637,7 @@ func TestEnsureInProgressSnapshotDiscarded(t *testing.T) {
 func TestEnsureRevertedFinalized_NoObjectStore(t *testing.T) {
 	ctx := context.Background()
 	persistence := newTestPersistence(t)
-	w := &ActorWorkflow{store: persistence}
+	w := &ActorWorkflow{gates: testGates, store: persistence}
 
 	actor := storetest.MustCreateActor(t, ctx, persistence, &ateapi.Actor{
 		Metadata:      &ateapi.ResourceMetadata{Atespace: "team-a", Name: "actor-1"},
@@ -678,7 +678,7 @@ func TestEnsureRevertedFinalized_NoObjectStore(t *testing.T) {
 func TestRevertActor_LostLeaseKeepsNewAssignment(t *testing.T) {
 	ctx := context.Background()
 	persistence := newTestPersistence(t)
-	w := &ActorWorkflow{store: persistence}
+	w := &ActorWorkflow{gates: testGates, store: persistence}
 
 	stale := storetest.MustCreateActor(t, ctx, persistence, &ateapi.Actor{
 		Metadata:      &ateapi.ResourceMetadata{Atespace: "team-a", Name: "actor-1"},

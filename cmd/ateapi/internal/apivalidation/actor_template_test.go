@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -19,10 +19,12 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"go.ate.dev/substrate/api/ateapi/v1"
 	"go.ate.dev/substrate/internal/preview"
 	"go.ate.dev/substrate/internal/resources"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
@@ -161,6 +163,12 @@ func TestValidateCreateActorTemplateRequest(t *testing.T) {
 		})},
 		field.ErrorList{field.Invalid(field.NewPath("actor_template", "containers").Index(0).Child("volume_mounts").Index(0).Child("name"), "ghost-vol", "")},
 	}, {
+		"declared volume that no container mounts",
+		&ateapi.CreateActorTemplateRequest{ActorTemplate: validActorTemplate(func(tmpl *ateapi.ActorTemplate) {
+			tmpl.Volumes = []*ateapi.Volume{{Name: "data", DurableDir: &ateapi.DurableDirVolumeSource{}}}
+		})},
+		nil,
+	}, {
 		"missing snapshot_config is allowed",
 		&ateapi.CreateActorTemplateRequest{ActorTemplate: validActorTemplate(func(tmpl *ateapi.ActorTemplate) {
 			tmpl.SnapshotConfig = nil
@@ -230,6 +238,14 @@ func TestValidateCreateActorTemplateRequest(t *testing.T) {
 			tmpl.Resources = &ateapi.ResourceRequirements{}
 		})},
 		field.ErrorList{
+			field.Required(field.NewPath("actor_template", "resources", "limits"), ""),
+		},
+	}, {
+		"empty resources.limits",
+		&ateapi.CreateActorTemplateRequest{ActorTemplate: validActorTemplate(func(tmpl *ateapi.ActorTemplate) {
+			tmpl.Resources = &ateapi.ResourceRequirements{Limits: &ateapi.Resources{}}
+		})},
+		field.ErrorList{
 			field.Required(field.NewPath("actor_template", "resources", "limits", "cpu_millicores"), ""),
 			field.Required(field.NewPath("actor_template", "resources", "limits", "memory_bytes"), ""),
 		},
@@ -246,22 +262,22 @@ func TestValidateCreateActorTemplateRequest(t *testing.T) {
 				want = field.ErrorList{field.Forbidden(field.NewPath("actor_template", "snapshot_config", "storage_location"), "")}
 				wantWithPreview = map[string]field.ErrorList{"PerTemplateSnapshotLocation": tt.want, "ALL": tt.want}
 			}
-			assertValidate(t, func() field.ErrorList {
-				return ValidateCreateActorTemplateRequest(context.Background(), tt.req)
+			assertValidate(t, func(gates *preview.Gates) field.ErrorList {
+				return ValidateCreateActorTemplateRequest(context.Background(), gates, tt.req)
 			}, want, wantWithPreview)
 		})
 	}
 }
 
 func TestValidateCreateActorTemplateRequest_PreviewRestricted(t *testing.T) {
-	setPreviewForTest(t, "ALL")
+	gates := previewForTest(t, "ALL")
 	req := &ateapi.CreateActorTemplateRequest{ActorTemplate: validActorTemplate(func(tmpl *ateapi.ActorTemplate) {
 		tmpl.Volumes = []*ateapi.Volume{{Name: "data", External: &ateapi.ExternalVolumeSource{Template: &ateapi.ExternalVolumeTemplate{CapacityBytes: 10 << 30, StorageClassName: "fast-ssd"}}}}
 		tmpl.SnapshotConfig.StorageLocation = "gs://my-bucket/snapshots"
 	})}
 
 	t.Run("allowed", func(t *testing.T) {
-		assertValidateErr(t, ValidateCreateActorTemplateRequest(context.Background(), req), nil)
+		assertValidateErr(t, ValidateCreateActorTemplateRequest(context.Background(), gates, req), nil)
 	})
 	t.Run("restricted", func(t *testing.T) {
 		ctx := preview.ContextWithOptOut(context.Background())
@@ -269,7 +285,7 @@ func TestValidateCreateActorTemplateRequest_PreviewRestricted(t *testing.T) {
 			field.Forbidden(field.NewPath("actor_template", "volumes").Index(0).Child("external"), ""),
 			field.Forbidden(field.NewPath("actor_template", "snapshot_config", "storage_location"), ""),
 		}
-		assertValidateErr(t, ValidateCreateActorTemplateRequest(ctx, req), want)
+		assertValidateErr(t, ValidateCreateActorTemplateRequest(ctx, gates, req), want)
 	})
 }
 
@@ -314,7 +330,7 @@ func TestValidateCreateActorTemplateRequest_PerTemplateSnapshotLocation(t *testi
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			setPreviewForTest(t, tt.gates)
+			gates := previewForTest(t, tt.gates)
 			ctx := context.Background()
 			if tt.optOut {
 				ctx = preview.ContextWithOptOut(ctx)
@@ -324,7 +340,7 @@ func TestValidateCreateActorTemplateRequest_PerTemplateSnapshotLocation(t *testi
 				mutations = append(mutations, tt.mutate)
 			}
 			req := &ateapi.CreateActorTemplateRequest{ActorTemplate: validActorTemplate(mutations...)}
-			assertValidateErr(t, ValidateCreateActorTemplateRequest(ctx, req), tt.want)
+			assertValidateErr(t, ValidateCreateActorTemplateRequest(ctx, gates, req), tt.want)
 		})
 	}
 }
@@ -351,9 +367,10 @@ func TestValidateGetActorTemplateRequest(t *testing.T) {
 		&ateapi.GetActorTemplateRequest{ActorTemplate: &ateapi.ObjectRef{Atespace: "ns1"}},
 		field.ErrorList{field.Required(field.NewPath("actor_template", "name"), "")},
 	}}
+	gates := preview.NewForTest(t)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assertValidateErr(t, ValidateGetActorTemplateRequest(context.Background(), tt.req), tt.want)
+			assertValidateErr(t, ValidateGetActorTemplateRequest(context.Background(), gates, tt.req), tt.want)
 		})
 	}
 }
@@ -384,9 +401,10 @@ func TestValidateListActorTemplatesRequest(t *testing.T) {
 		&ateapi.ListActorTemplatesRequest{Options: &ateapi.ListOptions{PageSize: -1}},
 		field.ErrorList{field.Invalid(field.NewPath("options", "page_size"), int32(-1), "").WithOrigin("minimum")},
 	}}
+	gates := preview.NewForTest(t)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assertValidateErr(t, ValidateListActorTemplatesRequest(context.Background(), tt.req), tt.want)
+			assertValidateErr(t, ValidateListActorTemplatesRequest(context.Background(), gates, tt.req), tt.want)
 		})
 	}
 }
@@ -413,9 +431,10 @@ func TestValidateDeleteActorTemplateRequest(t *testing.T) {
 		&ateapi.DeleteActorTemplateRequest{ActorTemplate: &ateapi.ObjectRef{Atespace: "ns1"}},
 		field.ErrorList{field.Required(field.NewPath("actor_template", "name"), "")},
 	}}
+	gates := preview.NewForTest(t)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assertValidateErr(t, ValidateDeleteActorTemplateRequest(context.Background(), tt.req), tt.want)
+			assertValidateErr(t, ValidateDeleteActorTemplateRequest(context.Background(), gates, tt.req), tt.want)
 		})
 	}
 }
@@ -493,8 +512,18 @@ func TestValidateActorTemplate(t *testing.T) {
 		mutate: func(tmpl *ateapi.ActorTemplate) {
 			tmpl.SnapshotConfig.StorageLocation = "gs://" + strings.Repeat("x", 1020)
 		},
+		want: field.ErrorList{field.Forbidden(field.NewPath("snapshot_config", "storage_location"), "")},
+		wantWithPreview: map[string]field.ErrorList{"PerTemplateSnapshotLocation": {
+			field.Invalid(field.NewPath("snapshot_config", "storage_location"), nil, ""),
+			field.TooLong(field.NewPath("snapshot_config", "storage_location"), nil, 1024).WithOrigin("maxLength"),
+		}},
+	}, {
+		name: "gs:// storage_location too long for GCS",
+		mutate: func(tmpl *ateapi.ActorTemplate) {
+			tmpl.SnapshotConfig.StorageLocation = "gs://bucket/" + strings.Repeat("a", 333)
+		},
 		want:            field.ErrorList{field.Forbidden(field.NewPath("snapshot_config", "storage_location"), "")},
-		wantWithPreview: map[string]field.ErrorList{"PerTemplateSnapshotLocation": {field.TooLong(field.NewPath("snapshot_config", "storage_location"), nil, 1024).WithOrigin("maxLength")}},
+		wantWithPreview: map[string]field.ErrorList{"PerTemplateSnapshotLocation": {field.Invalid(field.NewPath("snapshot_config", "storage_location"), nil, "")}},
 	}, {
 		name:   "missing storage_location",
 		mutate: func(tmpl *ateapi.ActorTemplate) { tmpl.SnapshotConfig.StorageLocation = "" },
@@ -679,7 +708,7 @@ func TestValidateActorTemplate(t *testing.T) {
 		mutate: func(tmpl *ateapi.ActorTemplate) {
 			tmpl.Containers[0].Env = []*ateapi.EnvVar{{Name: "FOO=BAR"}}
 		},
-		want: field.ErrorList{field.Invalid(field.NewPath("containers").Index(0).Child("env").Index(0).Child("name"), nil, "")},
+		want: field.ErrorList{field.Invalid(field.NewPath("containers").Index(0).Child("env").Index(0).Child("name"), nil, "").WithOrigin("format=ate-env-var-name")},
 	}, {
 		name: "env missing name",
 		mutate: func(tmpl *ateapi.ActorTemplate) {
@@ -710,6 +739,12 @@ func TestValidateActorTemplate(t *testing.T) {
 		name: "unknown capability",
 		mutate: func(tmpl *ateapi.ActorTemplate) {
 			tmpl.Containers[0].SecurityContext = &ateapi.SecurityContext{Capabilities: &ateapi.Capabilities{Add: []string{"NET_ADIMN"}}}
+		},
+		want: field.ErrorList{field.NotSupported[string](field.NewPath("containers").Index(0).Child("security_context", "capabilities", "add").Index(0), nil, nil)},
+	}, {
+		name: "capability outside the add allowlist",
+		mutate: func(tmpl *ateapi.ActorTemplate) {
+			tmpl.Containers[0].SecurityContext = &ateapi.SecurityContext{Capabilities: &ateapi.Capabilities{Add: []string{"MKNOD"}}}
 		},
 		want: field.ErrorList{field.NotSupported[string](field.NewPath("containers").Index(0).Child("security_context", "capabilities", "add").Index(0), nil, nil)},
 	}, {
@@ -807,7 +842,7 @@ func TestValidateActorTemplate(t *testing.T) {
 				TimeoutSeconds: 60,
 			}
 		},
-		want: field.ErrorList{field.Invalid(field.NewPath("containers").Index(0).Child("wakeup_probe", "http_get", "path"), nil, "")},
+		want: field.ErrorList{field.Invalid(field.NewPath("containers").Index(0).Child("wakeup_probe", "http_get", "path"), nil, "").WithOrigin("format=ate-http-probe-path")},
 	}, {
 		name: "wakeup probe path not starting with slash",
 		mutate: func(tmpl *ateapi.ActorTemplate) {
@@ -816,7 +851,7 @@ func TestValidateActorTemplate(t *testing.T) {
 				TimeoutSeconds: 60,
 			}
 		},
-		want: field.ErrorList{field.Invalid(field.NewPath("containers").Index(0).Child("wakeup_probe", "http_get", "path"), nil, "")},
+		want: field.ErrorList{field.Invalid(field.NewPath("containers").Index(0).Child("wakeup_probe", "http_get", "path"), nil, "").WithOrigin("format=ate-http-probe-path")},
 	}, {
 		name: "valid volume_mount",
 		mutate: func(tmpl *ateapi.ActorTemplate) {
@@ -975,10 +1010,68 @@ func TestValidateActorTemplate(t *testing.T) {
 			if tt.mutate != nil {
 				tt.mutate(tmpl)
 			}
-			assertValidate(t, func() field.ErrorList {
-				op := MakeCreateOp(context.Background())
-				return Validate_ActorTemplate(context.Background(), op, nil, tmpl, nil)
+			assertValidate(t, func(gates *preview.Gates) field.ErrorList {
+				ctx := context.Background()
+				op := MakeCreateOp(ctx, gates)
+				return Validate_ActorTemplate(ctx, op, nil, tmpl, nil)
 			}, tt.want, tt.wantWithPreview)
+		})
+	}
+}
+
+// TestValidateActorTemplateUpdate covers the rules that compare an
+// ActorTemplate to its stored value. TestValidateActorTemplate covers the rest.
+func TestValidateActorTemplateUpdate(t *testing.T) {
+	stored := func() *ateapi.ActorTemplate {
+		return validActorTemplate(func(tmpl *ateapi.ActorTemplate) {
+			tmpl.Metadata.Uid = "01234567-89ab-cdef-0123-456789abcdef"
+			tmpl.Metadata.Version = 3
+			tmpl.Metadata.CreateTime = timestamppb.New(time.Unix(1000, 0))
+			tmpl.Metadata.UpdateTime = timestamppb.New(time.Unix(2000, 0))
+			tmpl.Status = &ateapi.ActorTemplateStatus{}
+		})
+	}
+	tests := []struct {
+		name   string
+		mutate func(*ateapi.ActorTemplate)
+		want   field.ErrorList
+	}{{
+		name: "unchanged",
+	}, {
+		name: "golden snapshot status set",
+		mutate: func(tmpl *ateapi.ActorTemplate) {
+			tmpl.Status.GoldenSnapshotStatus = &ateapi.GoldenSnapshotStatus{ErrorMessage: "failed"}
+		},
+	}, {
+		name:   "metadata cleared",
+		mutate: func(tmpl *ateapi.ActorTemplate) { tmpl.Metadata = nil },
+		want:   field.ErrorList{field.Required(field.NewPath("metadata"), "")},
+	}, {
+		name:   "metadata.atespace changed",
+		mutate: func(tmpl *ateapi.ActorTemplate) { tmpl.Metadata.Atespace = "ns2" },
+		want:   field.ErrorList{field.Invalid(field.NewPath("metadata", "atespace"), nil, "").WithOrigin("immutable")},
+	}, {
+		name:   "metadata.name changed",
+		mutate: func(tmpl *ateapi.ActorTemplate) { tmpl.Metadata.Name = "tmpl-b" },
+		want:   field.ErrorList{field.Invalid(field.NewPath("metadata", "name"), nil, "").WithOrigin("immutable")},
+	}, {
+		name:   "metadata.uid changed",
+		mutate: func(tmpl *ateapi.ActorTemplate) { tmpl.Metadata.Uid = "fedcba98-7654-3210-fedc-ba9876543210" },
+		want:   field.ErrorList{field.Invalid(field.NewPath("metadata", "uid"), nil, "").WithOrigin("immutable")},
+	}, {
+		name:   "metadata.create_time changed",
+		mutate: func(tmpl *ateapi.ActorTemplate) { tmpl.Metadata.CreateTime = timestamppb.New(time.Unix(1500, 0)) },
+		want:   field.ErrorList{field.Invalid(field.NewPath("metadata", "create_time"), nil, "").WithOrigin("immutable")},
+	}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			newVal := stored()
+			if tt.mutate != nil {
+				tt.mutate(newVal)
+			}
+			assertValidate(t, func(gates *preview.Gates) field.ErrorList {
+				return ValidateActorTemplateUpdate(context.Background(), gates, nil, newVal, stored())
+			}, tt.want, nil)
 		})
 	}
 }

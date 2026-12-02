@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -75,7 +75,7 @@ func TestCrashActorReportedByWorker(t *testing.T) {
 				worker = "uid"
 			}
 
-			w := &ActorWorkflow{store: st}
+			w := &ActorWorkflow{gates: testGates, store: st}
 			got, err := w.CrashActorReportedByWorker(ctx, actorRef, uid, worker, "cloud-hypervisor exited")
 			if code := apierror.Code(err); code != tc.wantCode {
 				t.Fatalf("code = %v (err %v), want %v", code, err, tc.wantCode)

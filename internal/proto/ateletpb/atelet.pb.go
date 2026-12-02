@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -1284,7 +1284,12 @@ type ReportActorCrashedRequest struct {
 	//
 	// +k8s:required
 	// +k8s:maxLength=4096
-	Message       string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	Message string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	// The API server-assigned identity of the execution that exited.
+	//
+	// +k8s:optional
+	// +k8s:format=k8s-uuid
+	ExecutionUid  string `protobuf:"bytes,5,opt,name=execution_uid,json=executionUid,proto3" json:"execution_uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1343,6 +1348,13 @@ func (x *ReportActorCrashedRequest) GetActorUid() string {
 func (x *ReportActorCrashedRequest) GetMessage() string {
 	if x != nil {
 		return x.Message
+	}
+	return ""
+}
+
+func (x *ReportActorCrashedRequest) GetExecutionUid() string {
+	if x != nil {
+		return x.ExecutionUid
 	}
 	return ""
 }
@@ -2073,8 +2085,14 @@ type RunRequest struct {
 	//
 	// +k8s:required
 	SandboxRuntime *ActorSandboxRuntime `protobuf:"bytes,12,opt,name=sandbox_runtime,json=sandboxRuntime,proto3" json:"sandbox_runtime,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The API server assigns a new UUID for each Run call.
+	// Empty when called by an older API server.
+	//
+	// +k8s:optional
+	// +k8s:format=k8s-uuid
+	ExecutionUid  string `protobuf:"bytes,13,opt,name=execution_uid,json=executionUid,proto3" json:"execution_uid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RunRequest) Reset() {
@@ -2175,6 +2193,13 @@ func (x *RunRequest) GetSandboxRuntime() *ActorSandboxRuntime {
 		return x.SandboxRuntime
 	}
 	return nil
+}
+
+func (x *RunRequest) GetExecutionUid() string {
+	if x != nil {
+		return x.ExecutionUid
+	}
+	return ""
 }
 
 // EgressGateway configures tunneled egress for one actor activation.
@@ -2334,11 +2359,11 @@ type ExternalVolumeSource struct {
 	//
 	// +k8s:required
 	// +k8s:maxLength=256 # matches ExternalVolumeStatus.storage_volume_id's bound
-	// +k8s:customValidation # no control characters
+	// +k8s:format=ate-volume-storage-id
 	StorageVolumeId string `protobuf:"bytes,1,opt,name=storage_volume_id,json=storageVolumeId,proto3" json:"storage_volume_id,omitempty"`
 	// +k8s:optional
 	// +k8s:maxLength=253 # matches ExternalVolumeStatus.volume_type's bound
-	// +k8s:customValidation # optional "substrate.io/" prefix + DNS subdomain
+	// +k8s:format=ate-volume-type-name
 	VolumeType string `protobuf:"bytes,2,opt,name=volume_type,json=volumeType,proto3" json:"volume_type,omitempty"`
 	// volume_context is the driver's provisioning metadata. Its entries are the
 	// driver's own, so the map is only bounded, not validated.
@@ -2854,11 +2879,12 @@ type VolumeMount struct {
 	// +k8s:required
 	// +k8s:format=k8s-short-name
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// mount_path within the container. Must be a clean absolute Unix path.
+	// mount_path within the container. Must be a clean absolute Unix path. Must
+	// not be /dev, and must not be /dev/pts, /proc, /sys, or a path under them.
 	//
 	// +k8s:required
 	// +k8s:maxLength=4096
-	// +k8s:customValidation # clean-absolute-path shape; no regex/pattern tag exists
+	// +k8s:customValidation # clean absolute path, not /dev, outside /dev/pts, /proc and /sys
 	MountPath     string `protobuf:"bytes,2,opt,name=mount_path,json=mountPath,proto3" json:"mount_path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3100,7 +3126,7 @@ type Capabilities struct {
 	// +k8s:optional
 	// +k8s:maxItems=64
 	// +k8s:listType=set
-	// +k8s:customValidation # a Linux capability name; "ALL" not accepted
+	// +k8s:customValidation # one of resources.AllowedAddCapabilities
 	Add []string `protobuf:"bytes,1,rep,name=add,proto3" json:"add,omitempty"`
 	// +k8s:optional
 	// +k8s:maxItems=64
@@ -3161,7 +3187,7 @@ type EnvVar struct {
 	//
 	// +k8s:required
 	// +k8s:maxLength=256 # guardrail
-	// +k8s:customValidation # printable ASCII except '='
+	// +k8s:format=ate-env-var-name
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// +k8s:optional
 	// +k8s:maxLength=32768 # guardrail
@@ -3281,7 +3307,7 @@ type HttpGetAction struct {
 	//
 	// +k8s:required
 	// +k8s:maxLength=1024 # matches the template probe path's bound
-	// +k8s:customValidation # RFC 3986 path shape; no regex/pattern tag exists
+	// +k8s:format=ate-http-probe-path
 	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
 	// TCP port to connect to (1..65535).
 	//
@@ -4004,8 +4030,14 @@ type RestoreRequest struct {
 	//
 	// +k8s:required
 	SandboxRuntime *ActorSandboxRuntime `protobuf:"bytes,12,opt,name=sandbox_runtime,json=sandboxRuntime,proto3" json:"sandbox_runtime,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The API server assigns a new UUID for each Restore call.
+	// Empty when called by an older API server.
+	//
+	// +k8s:optional
+	// +k8s:format=k8s-uuid
+	ExecutionUid  string `protobuf:"bytes,13,opt,name=execution_uid,json=executionUid,proto3" json:"execution_uid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RestoreRequest) Reset() {
@@ -4113,6 +4145,13 @@ func (x *RestoreRequest) GetSandboxRuntime() *ActorSandboxRuntime {
 		return x.SandboxRuntime
 	}
 	return nil
+}
+
+func (x *RestoreRequest) GetExecutionUid() string {
+	if x != nil {
+		return x.ExecutionUid
+	}
+	return ""
 }
 
 type RestoreResponse struct {
@@ -4474,13 +4513,14 @@ const file_internal_proto_ateletpb_atelet_proto_rawDesc = "" +
 	"\n" +
 	"actor_name\x18\x02 \x01(\tR\tactorName\x12\x1b\n" +
 	"\tactor_uid\x18\x03 \x01(\tR\bactorUid\"\x1d\n" +
-	"\x1bRequestActorSuspendResponse\"\x98\x01\n" +
+	"\x1bRequestActorSuspendResponse\"\xbd\x01\n" +
 	"\x19ReportActorCrashedRequest\x12%\n" +
 	"\x0eactor_atespace\x18\x01 \x01(\tR\ractorAtespace\x12\x1d\n" +
 	"\n" +
 	"actor_name\x18\x02 \x01(\tR\tactorName\x12\x1b\n" +
 	"\tactor_uid\x18\x03 \x01(\tR\bactorUid\x12\x18\n" +
-	"\amessage\x18\x04 \x01(\tR\amessage\"\x1c\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\x12#\n" +
+	"\rexecution_uid\x18\x05 \x01(\tR\fexecutionUid\"\x1c\n" +
 	"\x1aReportActorCrashedResponse\"c\n" +
 	"\x1bGetActorEgressPolicyRequest\x12%\n" +
 	"\x0eactor_atespace\x18\x01 \x01(\tR\ractorAtespace\x12\x1d\n" +
@@ -4519,7 +4559,7 @@ const file_internal_proto_ateletpb_atelet_proto_rawDesc = "" +
 	"\x17actor_template_atespace\x18\x05 \x01(\tR\x15actorTemplateAtespace\x12.\n" +
 	"\x13actor_template_name\x18\x06 \x01(\tR\x11actorTemplateName\x12(\n" +
 	"\x04spec\x18\a \x01(\v2\x14.atelet.WorkloadSpecR\x04spec\"\x13\n" +
-	"\x11TerminateResponse\"\xf4\x03\n" +
+	"\x11TerminateResponse\"\x99\x04\n" +
 	"\n" +
 	"RunRequest\x12$\n" +
 	"\x0eworker_pod_uid\x18\x01 \x01(\tR\fworkerPodUid\x12\x1a\n" +
@@ -4533,7 +4573,8 @@ const file_internal_proto_ateletpb_atelet_proto_rawDesc = "" +
 	"\x0eegress_gateway\x18\t \x01(\v2\x15.atelet.EgressGatewayH\x00R\regressGateway\x88\x01\x01\x12:\n" +
 	"\tresources\x18\n" +
 	" \x01(\v2\x1c.atelet.ResourceRequirementsR\tresources\x12D\n" +
-	"\x0fsandbox_runtime\x18\f \x01(\v2\x1b.atelet.ActorSandboxRuntimeR\x0esandboxRuntimeB\x11\n" +
+	"\x0fsandbox_runtime\x18\f \x01(\v2\x1b.atelet.ActorSandboxRuntimeR\x0esandboxRuntime\x12#\n" +
+	"\rexecution_uid\x18\r \x01(\tR\fexecutionUidB\x11\n" +
 	"\x0f_egress_gateway\")\n" +
 	"\rEgressGateway\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\"k\n" +
@@ -4641,7 +4682,7 @@ const file_internal_proto_ateletpb_atelet_proto_rawDesc = "" +
 	"\bsnapshot\x18\b \x01(\v2\x10.atelet.SnapshotR\bsnapshot\x129\n" +
 	"\rupload_config\x18\t \x01(\v2\x14.atelet.UploadConfigR\fuploadConfig\"F\n" +
 	"\x12CheckpointResponse\x120\n" +
-	"\x05state\x18\x01 \x01(\v2\x1a.atelet.ActorSnapshotStateR\x05state\"\xa6\x04\n" +
+	"\x05state\x18\x01 \x01(\v2\x1a.atelet.ActorSnapshotStateR\x05state\"\xcb\x04\n" +
 	"\x0eRestoreRequest\x12$\n" +
 	"\x0eworker_pod_uid\x18\x01 \x01(\tR\fworkerPodUid\x12\x1a\n" +
 	"\batespace\x18\x02 \x01(\tR\batespace\x12\x1d\n" +
@@ -4655,7 +4696,8 @@ const file_internal_proto_ateletpb_atelet_proto_rawDesc = "" +
 	"\x0eegress_gateway\x18\t \x01(\v2\x15.atelet.EgressGatewayH\x00R\regressGateway\x88\x01\x01\x12:\n" +
 	"\tresources\x18\n" +
 	" \x01(\v2\x1c.atelet.ResourceRequirementsR\tresources\x12D\n" +
-	"\x0fsandbox_runtime\x18\f \x01(\v2\x1b.atelet.ActorSandboxRuntimeR\x0esandboxRuntimeB\x11\n" +
+	"\x0fsandbox_runtime\x18\f \x01(\v2\x1b.atelet.ActorSandboxRuntimeR\x0esandboxRuntime\x12#\n" +
+	"\rexecution_uid\x18\r \x01(\tR\fexecutionUidB\x11\n" +
 	"\x0f_egress_gateway\"4\n" +
 	"\x0fRestoreResponse\x12!\n" +
 	"\fworker_epoch\x18\x01 \x01(\x03R\vworkerEpoch\"\x86\x02\n" +

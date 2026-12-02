@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -192,7 +192,7 @@ func TestUploaderGCSSnapshotBurstFitsDefaultBudget(t *testing.T) {
 		smallFiles = append(smallFiles, f)
 	}
 	pagesPath := filepath.Join(dir, "pages.img")
-	writeSparseSource(t, pagesPath, 2<<30, []region{{0, 2 * sparsePartTarget, 0x7f}})
+	writeSparseSource(t, pagesPath, 2<<30, []region{{0, sparsePartTarget + 16<<20, 0x7f}})
 	pages, err := os.Open(pagesPath)
 	if err != nil {
 		t.Fatal(err)

@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -54,7 +54,7 @@ func TestValidateSandboxAssetCacheFlags(t *testing.T) {
 func TestOpenSandboxAssetCacheResetsScratch(t *testing.T) {
 	useTempNodeDirs(t)
 	useTempAssetScratch(t)
-	leftover := filepath.Join(ateletpath.SandboxAssetScratchDir, "cpu-features-123", "runsc")
+	leftover := filepath.Join(ateletpath.SandboxAssetScratchDir, "sandbox-assets-123", "runsc")
 	if err := os.MkdirAll(filepath.Dir(leftover), 0o755); err != nil {
 		t.Fatal(err)
 	}

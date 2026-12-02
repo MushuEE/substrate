@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -35,7 +35,7 @@ func (s *Server) RequestActorSuspend(ctx context.Context, req *ateapi.RequestAct
 	if err != nil {
 		return nil, err
 	}
-	if errs := apivalidation.ValidateRequestActorSuspendRequest(ctx, req); len(errs) > 0 {
+	if errs := apivalidation.ValidateRequestActorSuspendRequest(ctx, s.gates, req); len(errs) > 0 {
 		return nil, resources.ToAPIError(errs)
 	}
 
@@ -75,7 +75,7 @@ func (s *Server) authorizeHostedActor(ctx context.Context, caller *ateletauth.Ca
 	worker, err := s.store.GetWorker(ctx, workerName)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return apierror.NotFound("Worker %s not found", workerName)
+			return apierror.NotFound("Worker %s not found", workerName).WithCause(err)
 		}
 		return fmt.Errorf("while fetching worker %s: %w", workerName, err)
 	}
@@ -92,7 +92,7 @@ func (s *Server) authorizeHostedActor(ctx context.Context, caller *ateletauth.Ca
 	actor, err := s.store.GetActor(ctx, actorRef)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return apierror.NotFound("Actor %s not found", actorRef)
+			return apierror.NotFound("Actor %s not found", actorRef).WithCause(err)
 		}
 		return fmt.Errorf("while fetching actor %s: %w", actorRef, err)
 	}

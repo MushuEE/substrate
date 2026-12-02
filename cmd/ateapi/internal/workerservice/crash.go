@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -32,7 +32,7 @@ func (s *Server) ReportActorCrashed(ctx context.Context, req *ateapi.ReportActor
 	if err != nil {
 		return nil, err
 	}
-	if errs := apivalidation.ValidateReportActorCrashedRequest(ctx, req); len(errs) > 0 {
+	if errs := apivalidation.ValidateReportActorCrashedRequest(ctx, s.gates, req); len(errs) > 0 {
 		return nil, resources.ToAPIError(errs)
 	}
 

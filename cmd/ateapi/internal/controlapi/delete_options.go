@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -19,6 +19,6 @@ import (
 	"go.ate.dev/substrate/cmd/ateapi/internal/store"
 )
 
-func toDeletePreconditions(opts *ateapi.DeleteOptions) store.DeletePreconditions {
-	return store.DeletePreconditions{UID: opts.GetUid(), Version: opts.GetVersion()}
+func toDeletePreconditions(opts *ateapi.DeleteOptions) store.Precondition {
+	return store.Precondition{UID: opts.GetUid(), Version: opts.GetVersion()}
 }

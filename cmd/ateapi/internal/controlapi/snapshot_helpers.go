@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -152,10 +152,10 @@ func tagDurableSnapshotURI(tag *ateapi.Tag, storageState ateapi.SnapshotStorageS
 // otherwise snapshotLocation, ate-api-server's cluster-wide
 // --snapshot-location. It fails with FailedPrecondition when neither is set.
 //
-// It reads the process-wide gate rather than preview.IsEnabledFor, so a
-// request's preview opt-out cannot move where an actor's snapshots live.
-func resolveSnapshotLocation(snapshotLocation string, actorTemplate *ateapi.ActorTemplate) (string, error) {
-	if preview.IsEnabled(preview.GatePerTemplateSnapshotLocation) {
+// It reads gates.IsEnabled rather than gates.IsEnabledFor, so a request's
+// preview opt-out cannot move where an actor's snapshots live.
+func resolveSnapshotLocation(gates *preview.Gates, snapshotLocation string, actorTemplate *ateapi.ActorTemplate) (string, error) {
+	if gates.IsEnabled(preview.GatePerTemplateSnapshotLocation) {
 		if location := actorTemplate.GetSnapshotConfig().GetStorageLocation(); location != "" {
 			return location, nil
 		}

@@ -1,5 +1,5 @@
 {{/*
-Copyright 2026 Google LLC
+Copyright 2026 The Agent Substrate Authors
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -37,7 +37,7 @@ Substrate splits its APIs between cluster infrastructure and tenant workloads. I
 {{- else if $section.RegularPages }}
 
 ## {{ $section.LinkTitle | default $section.Title }}
-{{- range $p := $section.RegularPages.ByWeight -}}
+{{- range $p := where $section.RegularPages.ByWeight ".Params.toc_hide" "!=" true -}}
 {{- $params := partialCached "page-params.html" $p $p.Path -}}
 {{- $url := $p.Permalink -}}
 {{- with $p.OutputFormats.Get "markdown" -}}

@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -55,7 +55,7 @@ func TestObjectStorePluginErrorCodeToClient(t *testing.T) {
 		{codes.FailedPrecondition, codes.Internal},
 	} {
 		t.Run(tc.pluginCode.String(), func(t *testing.T) {
-			w := &ActorWorkflow{objectStorePlugin: failingControlPlugin{err: status.Error(tc.pluginCode, "plugin failed")}}
+			w := &ActorWorkflow{gates: testGates, objectStorePlugin: failingControlPlugin{err: status.Error(tc.pluginCode, "plugin failed")}}
 			for name, call := range map[string]func(context.Context) error{
 				"cleanup": func(ctx context.Context) error { return w.cleanupSnapshot(ctx, prefix) },
 				"copy":    func(ctx context.Context) error { return w.copySnapshot(ctx, prefix, prefix) },

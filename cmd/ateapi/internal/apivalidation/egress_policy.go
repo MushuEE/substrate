@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -22,33 +22,34 @@ import (
 
 	"go.ate.dev/substrate/api/ateapi/v1"
 	"go.ate.dev/substrate/internal/egresspolicy"
+	"go.ate.dev/substrate/internal/preview"
 	"k8s.io/apimachinery/pkg/api/operation"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
-func ValidateCreateActorEgressPolicyRequest(ctx context.Context, req *ateapi.CreateActorEgressPolicyRequest) field.ErrorList {
-	op := MakeCreateOp(ctx)
+func ValidateCreateActorEgressPolicyRequest(ctx context.Context, gates *preview.Gates, req *ateapi.CreateActorEgressPolicyRequest) field.ErrorList {
+	op := MakeCreateOp(ctx, gates)
 	return Validate_CreateActorEgressPolicyRequest(ctx, op, nil, req, nil)
 }
 
-func ValidateGetActorEgressPolicyRequest(ctx context.Context, req *ateapi.GetActorEgressPolicyRequest) field.ErrorList {
-	op := MakeCreateOp(ctx)
+func ValidateGetActorEgressPolicyRequest(ctx context.Context, gates *preview.Gates, req *ateapi.GetActorEgressPolicyRequest) field.ErrorList {
+	op := MakeCreateOp(ctx, gates)
 	return Validate_GetActorEgressPolicyRequest(ctx, op, nil, req, nil)
 }
 
-func ValidateUpdateActorEgressPolicyRequest(ctx context.Context, req *ateapi.UpdateActorEgressPolicyRequest) field.ErrorList {
-	op := MakeCreateOp(ctx)
+func ValidateUpdateActorEgressPolicyRequest(ctx context.Context, gates *preview.Gates, req *ateapi.UpdateActorEgressPolicyRequest) field.ErrorList {
+	op := MakeCreateOp(ctx, gates)
 	return Validate_UpdateActorEgressPolicyRequest(ctx, op, nil, req, nil)
 }
 
-func ValidateDeleteActorEgressPolicyRequest(ctx context.Context, req *ateapi.DeleteActorEgressPolicyRequest) field.ErrorList {
-	op := MakeCreateOp(ctx)
+func ValidateDeleteActorEgressPolicyRequest(ctx context.Context, gates *preview.Gates, req *ateapi.DeleteActorEgressPolicyRequest) field.ErrorList {
+	op := MakeCreateOp(ctx, gates)
 	return Validate_DeleteActorEgressPolicyRequest(ctx, op, nil, req, nil)
 }
 
-func ValidateEgressPolicyUpdate(ctx context.Context, p *field.Path, newVal, oldVal *ateapi.EgressPolicy) field.ErrorList {
-	op := MakeUpdateOp(ctx)
+func ValidateEgressPolicyUpdate(ctx context.Context, gates *preview.Gates, p *field.Path, newVal, oldVal *ateapi.EgressPolicy) field.ErrorList {
+	op := MakeUpdateOp(ctx, gates)
 	return Validate_EgressPolicy(ctx, op, p, newVal, oldVal)
 }
 
@@ -75,18 +76,6 @@ func validateEgressPolicyParentAtespace(actor *ateapi.ObjectRef, policy *ateapi.
 		}
 	}
 	return nil
-}
-
-func ValidateCustom_EgressPolicy_Metadata(_ context.Context, _ operation.Operation, root *field.Path, meta, _ *ateapi.ResourceMetadata) field.ErrorList {
-	return validateSingletonName(root.Child("name"), meta.GetName())
-}
-
-func ValidateCustom_GetActorEgressPolicyRequest_Name(_ context.Context, _ operation.Operation, p *field.Path, name, _ *string) field.ErrorList {
-	return validateSingletonName(p, *name)
-}
-
-func ValidateCustom_DeleteActorEgressPolicyRequest_Name(_ context.Context, _ operation.Operation, p *field.Path, name, _ *string) field.ErrorList {
-	return validateSingletonName(p, *name)
 }
 
 // ValidateCustom_EgressPolicy_Rules rejects two rules that tie on a pattern
@@ -227,24 +216,6 @@ func validateHostnamePattern(raw string, p *field.Path) field.ErrorList {
 	return nil
 }
 
-func ValidateCustom_CredentialHeader_Header(_ context.Context, _ operation.Operation, p *field.Path, header, _ *string) field.ErrorList {
-	if !validHeaderName(*header) {
-		return field.ErrorList{
-			field.Invalid(p, *header, "must be an HTTP header name"),
-		}
-	}
-	return nil
-}
-
-func ValidateCustom_CredentialHeader_Prefix(_ context.Context, _ operation.Operation, p *field.Path, prefix, _ *string) field.ErrorList {
-	if !validHeaderValue(*prefix) {
-		return field.ErrorList{
-			field.Invalid(p, *prefix, "must be a valid HTTP field value prefix"),
-		}
-	}
-	return nil
-}
-
 func ValidateCustom_CredentialHeader_CredentialUri(_ context.Context, _ operation.Operation, p *field.Path, uri, _ *string) field.ErrorList {
 	if !validCredentialURI(*uri) {
 		return field.ErrorList{
@@ -273,27 +244,6 @@ func validCredentialURI(raw string) bool {
 	}
 	for _, part := range parts {
 		if part == "" {
-			return false
-		}
-	}
-	return true
-}
-
-func validHeaderName(value string) bool {
-	if value == "" {
-		return false
-	}
-	for _, c := range []byte(value) {
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || strings.ContainsRune("!#$%&'*+-.^_`|~", rune(c))) {
-			return false
-		}
-	}
-	return true
-}
-
-func validHeaderValue(value string) bool {
-	for _, c := range []byte(value) {
-		if c != '\t' && (c < ' ' || c == 0x7f) {
 			return false
 		}
 	}

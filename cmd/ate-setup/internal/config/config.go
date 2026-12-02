@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -164,6 +164,12 @@ type Config struct {
 	// Images selects where container images come from. Its zero value builds
 	// them from source with ko, which is what a developer install does.
 	Images images.Source
+	// HasInstallRecord reports whether --config names an ate-setup record.
+	HasInstallRecord bool
+	// FailedInstallRecord reports whether that record came from a failed run.
+	FailedInstallRecord bool
+	// RecordedSubstrateVersion is the release stored in that record.
+	RecordedSubstrateVersion string
 
 	// Router selects the atenet router dataplane.
 	Router string
@@ -292,8 +298,8 @@ func (c *Config) Resolved() *Resolved {
 }
 
 // TransferServiceAccount is the email of the snapshot transfer service
-// account, built from TransferGSAName and ProjectID as tools/setup-gcp builds
-// it. It is empty when either is.
+// account, built from TransferGSAName and ProjectID the same way substrate-gke's
+// tools/setup-gcp builds it. It is empty when either is.
 func (c *Config) TransferServiceAccount() string {
 	if c.TransferGSAName == "" || c.ProjectID == "" {
 		return ""

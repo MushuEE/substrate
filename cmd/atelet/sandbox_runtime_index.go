@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -41,8 +41,7 @@ import (
 // never forgets an entry: a request may carry a hash a worker advertised
 // earlier, config churn is rare, and an entry is a few URLs. workers, by
 // worker pod UID, holds what each worker currently advertises and lives
-// with the pod; it is where the default runtime to prewarm and to protect
-// from eviction comes from.
+// with the pod.
 //
 // runtimes is also kept on disk, as one file that is the map serialized,
 // rewritten durably before a new entry is added and loaded again by

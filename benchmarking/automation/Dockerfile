@@ -1,4 +1,4 @@
-# Copyright 2026 Google LLC
+# Copyright 2026 The Agent Substrate Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -62,9 +62,13 @@ RUN python3 -m venv /opt/automation/venv \
  && /opt/automation/venv/bin/pip install --no-cache-dir -r /opt/automation/requirements.txt
 ENV PATH=/opt/automation/venv/bin:$PATH
 
-COPY orchestrator.py util.py controlplane.py /opt/automation/
+COPY orchestrator.py util.py workers.py controlplane.py /opt/automation/
 COPY testtypes/ /opt/automation/testtypes/
-COPY manifests/runner-job.yaml.tmpl manifests/nighthawk-ingress-runner-job.yaml.tmpl /opt/automation/manifests/
+COPY workloads/ /opt/automation/workloads/
+COPY manifests/runner-job.yaml.tmpl \
+     manifests/nighthawk-ingress-runner-job.yaml.tmpl \
+     manifests/nighthawk-egress-runner-job.yaml.tmpl \
+     /opt/automation/manifests/
 
 ENV PYTHONUNBUFFERED=1
 

@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -65,6 +65,7 @@ var (
 	drainGrace       = pflag.Duration("drain-grace", 5*time.Second, "how long to wait for in-flight RPCs on shutdown before a hard stop")
 	kubeAPIQPS       = pflag.Float32("kube-api-qps", 50, "Sustained queries per second allowed against the Kubernetes API.")
 	kubeAPIBurst     = pflag.Int("kube-api-burst", 100, "Burst queries allowed against the Kubernetes API.")
+	secretCacheTTL   = pflag.Duration("secret-cache-ttl", 10*time.Second, "How long a Secret read from Kubernetes is reused before reading it again, which bounds how long a rotated or relabeled Secret keeps serving its old value. 0 disables the cache (concurrent fetches of one Secret still share a read)")
 	previewFlags     = pflag.StringSlice("preview", nil, "Preview gates to enable.")
 )
 
@@ -76,7 +77,7 @@ func main() {
 	if err := serverboot.SetLogLevel(*logLevel); err != nil {
 		serverboot.Fatal(ctx, "invalid --log-level", err)
 	}
-	if err := preview.Init(*previewFlags...); err != nil {
+	if _, err := preview.New(*previewFlags...); err != nil {
 		serverboot.Fatal(ctx, "invalid --preview", err)
 	}
 
@@ -96,6 +97,10 @@ func run(ctx context.Context) error {
 
 	go serverboot.StartMetricsServer(ctx, *metricsAddr)
 
+	if *secretCacheTTL < 0 {
+		return fmt.Errorf("--secret-cache-ttl must not be negative, got %s (0 disables the cache)", *secretCacheTTL)
+	}
+
 	client, err := newKubeClient()
 	if err != nil {
 		return fmt.Errorf("kubernetes client: %w", err)
@@ -110,7 +115,6 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("namespace policy: %w", err)
 	}
-	slog.InfoContext(ctx, "loaded namespace authorization policy", slog.String("file", *nsPolicyFile))
 
 	creds, err := buildServerCreds(ctx)
 	if err != nil {
@@ -122,7 +126,7 @@ func run(ctx context.Context) error {
 		grpc.Creds(creds),
 	)
 	reflection.Register(srv)
-	provider := NewServer(client, nsAuth)
+	provider := NewServer(client, nsAuth, *secretCacheTTL)
 	credprovider.RegisterCredentialProviderServer(srv, provider)
 
 	lis, err := (&net.ListenConfig{}).Listen(ctx, "tcp", *listenAddr)

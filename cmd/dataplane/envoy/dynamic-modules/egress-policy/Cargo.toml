@@ -1,4 +1,4 @@
-# Copyright 2026 Google LLC
+# Copyright 2026 The Agent Substrate Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -27,3 +27,6 @@ rapidhash.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thread_local.workspace = true
+
+[dev-dependencies]
+envoy-proxy-dynamic-modules-rust-sdk = { workspace = true, features = ["mock"] }

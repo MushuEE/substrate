@@ -18,22 +18,32 @@ created from. The exchange is private to this plugin, defined in
 On the node side, `node` mode on GCS dials that exchange, at
 `--exchange-address` through the ate-api-server Service, verified with
 `--exchange-ca-file` and `--exchange-server-name`. Each `FetchSnapshot` or
-`UploadSnapshot` runs on a storage client built with the actor's token. The
-token and the client are cached under the JWT they were obtained for, never
-under a claim read out of it, while at least twenty minutes remain, so the
-transfers that follow one another for an actor share connections. A client
-that leaves the cache is not closed, its connections close once idle. A request
-GCS refuses with a cached token is retried once with a token the exchange
-re-derives, and a second refusal is `PERMISSION_DENIED`. A transfer without
-`actor_jwt` is `INVALID_ARGUMENT` on GCS. S3 ignores the field and transfers
-with the pod's own credentials.
+`UploadSnapshot` runs on a storage client built with the actor's token over a
+shared HTTP/2 transport pool. The token and the client are cached under the JWT
+they were obtained for, never under a claim read out of it, while at least
+twenty minutes remain. A client that leaves the cache is not closed, so an
+in-flight transfer finishes on the shared pool. A request GCS refuses with a
+cached token is retried once with a token the exchange re-derives, and a second
+refusal is `PERMISSION_DENIED`. A transfer without `actor_jwt` is
+`INVALID_ARGUMENT` on GCS. S3 ignores the field and transfers with the pod's
+own credentials.
 
 The JWT is the one ate-api-server mints for atelet through
 `WorkerService.MintWorkerActorJwt`, with the audience named on the
 `actor_jwt` proto field. Its shape is defined in `internal/actoridjwt`, and
 the exchange accepts only the worker-for-actor kind, never an actor's own
-token. Its public keys come from the `jwks` key of the `actor-id-jwt-pool`
-Secret, read through `oidcjwt.FileKeySource`.
+token. The exchange fetches the issuer's public keys through OpenID Connect
+discovery at `<issuer>/.well-known/openid-configuration`, at sidecar start
+and then as `oidcjwt.Verifier` refreshes them. An issuer it cannot reach
+fails the exchange with `UNAVAILABLE`.
+The issuer's certificate must verify against the CA bundle
+`--actor-jwt-issuer-ca-file` names, by default the service DNS trust bundle.
+For an issuer whose host ends in `.svc`, only that bundle is trusted. For any
+other issuer, the system roots are trusted too. The sidecar re-reads the bundle when it changes, so a rotated bundle
+takes effect without a restart. If a re-read fails, it keeps the last bundle
+and logs a warning. If the issuer's certificate does not verify at start, the
+sidecar exits. Any other error at start is logged, and the sidecar serves and
+fetches again on the next exchange.
 
 Four packages behind the exchange know no storage provider and are what a
 provider's own plugin binary reuses. The rest is this binary's.
@@ -42,7 +52,7 @@ Reusable by every provider:
 
 - `internal/objectstoreplugin/actorauthz`: the checks every exchange applies
   before it issues a credential, built on the three below.
-- `internal/oidcjwt`: verifies the JWT against the `jwks` file.
+- `internal/oidcjwt`: verifies the JWT against the issuer's published keys.
 - `internal/objectstoreplugin/actorlookup`: fetches the actor over the
   loopback, refuses a recreated one.
 - `internal/objectstoreplugin/actorscope`: turns the actor's status into
@@ -59,8 +69,11 @@ This binary's, GCS and S3:
   that is the seam between its backends.
 - `internal/objectstoreplugin/gcsboundary`: grants to Credential Access Boundary
   rules.
-- `internal/objectstoreplugin/gcsissuer`: the GCS `Issuer`, STS exchange and
-  token cache.
+- `internal/objectstoreplugin/gcsissuer`: the GCS `Issuer`, one STS exchange
+  per source token, local minting, an STS exchange per actor for a boundary
+  too large to mint locally, and the token cache.
+- `internal/proto/clientsideboundarypb`: the Credential Access Boundary
+  `gcsissuer` encrypts into each token, in Google's format.
 - `internal/objectstoreplugin/exchangeclient`: the node side on GCS, the
   exchange call and the cache of tokens and storage clients per JWT. The
   `Credentials` interface in `internal/objectstoreplugin` is its seam.
@@ -68,10 +81,11 @@ This binary's, GCS and S3:
 
 S3 has no issuer: its node plugin ignores the JWT and transfers with the
 pod's own credentials, and the exchange answers `UNIMPLEMENTED` there. A
-provider other than these two brings its own binary in this repository, with
-its own exchange handler and proto shaped for its credential, its own issuer
-and storage client, and imports the four reusable packages. A binary outside
-the repository cannot, since they are under `internal/`.
+provider other than these two brings its own binary, with its own exchange
+handler and proto shaped for its credential, its own issuer and storage
+client. In this repository it imports the four reusable packages. Outside it,
+it imports `pkg/objectstore/actorauthz`, which runs the same checks and returns
+the grants with each prefix as a URI ending in `/`.
 
 ## Upload memory
 

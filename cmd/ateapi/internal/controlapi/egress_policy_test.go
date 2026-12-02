@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -29,7 +29,7 @@ import (
 func TestActorEgressPolicy(t *testing.T) {
 	persistence, cleanup := storetest.SetupTestStore(t)
 	defer cleanup()
-	service := &RPCService{impl: &ServiceImpl{store: persistence}}
+	service := &RPCService{gates: testGates, impl: &ServiceImpl{gates: testGates, store: persistence}}
 	if _, err := persistence.CreateAtespace(t.Context(), &ateapi.Atespace{
 		Metadata: &ateapi.ResourceMetadata{Name: testAtespace},
 	}); err != nil {

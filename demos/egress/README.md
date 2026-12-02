@@ -65,7 +65,7 @@ intercepted and carried over mTLS to a gateway that verifies who is making the r
 
 The dataplane is selected when installing `ate-system`, not when installing this demo. Install as
 in the [Quickstart](../../README.md#quickstart-development) or
-[GKE Quickstart](../../README.md#gke-quickstart-development); for agentgateway, add
+[GKE Quickstart](../../README.md#gke-quickstart); for agentgateway, add
 `--atenet-dataplane=agentgateway` to `deploy ate-system`. The Actor, ActorTemplate, worker pool,
 test, and manual walkthrough are otherwise the same.
 
@@ -76,6 +76,7 @@ test, and manual walkthrough are otherwise the same.
 | Actor authentication | Co-located atenet `ext_proc` | Built-in `substrateEgress` policy |
 | Configuration | Envoy bootstrap in `atenet-egress.yaml` | Static agentgateway ConfigMap overlay |
 | Access log | Text beginning with `[egress]`, including actor SAN | Structured log including `substrate.connect.authority` |
+| WebSocket egress | Carried over HTTP/1.1 | Refused with `403 Forbidden` |
 
 The experimental additional egress `ext_proc` service currently requires Envoy; the installer
 rejects that option with agentgateway rather than silently omitting it.
@@ -103,7 +104,7 @@ rejects that option with agentgateway rather than silently omitting it.
 ## Prerequisites
 
 - A k8s cluster with Agent Substrate installed as in the [Quickstart](../../README.md#quickstart-development)
-  (with `ATE_INSTALL_KIND=true` exported in your shell) or [GKE Quickstart](../../README.md#gke-quickstart-development), with the dataplane
+  (with `ATE_INSTALL_KIND=true` exported in your shell) or [GKE Quickstart](../../README.md#gke-quickstart), with the dataplane
   [chosen above](#choose-a-dataplane). Egress is enabled by the ateapi flag above.
 - `kubectl` and `kubectl-ate` (`go install ./cmd/kubectl-ate`).
 

@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -19,11 +19,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"go.ate.dev/substrate/api/ateapi/v1"
 	"go.ate.dev/substrate/cmd/ateapi/internal/scheduling"
 	"go.ate.dev/substrate/cmd/ateapi/internal/store"
 	"go.ate.dev/substrate/internal/apierror"
+	"go.ate.dev/substrate/internal/ateattr"
 	"go.ate.dev/substrate/internal/hardware"
 	"go.ate.dev/substrate/internal/proto/ateletpb"
 	"go.ate.dev/substrate/internal/resources"
@@ -56,10 +58,20 @@ func (w *ActorWorkflow) detachFromFullNode(ctx context.Context, actorRef resourc
 	constraints := schedulingConstraints(actor, actorTemplate)
 	constraints.RequiredNodes = nil
 	constraints.RequiredRuntime = hardware.Requirement{}
-	if _, err := w.scheduler.Schedule(ctx, constraints); err != nil {
-		if errors.Is(err, scheduling.ErrNoCapacity) {
-			return nil, assignErr
+	start := time.Now()
+	_, err = w.scheduler.Schedule(ctx, constraints)
+	switch {
+	case errors.Is(err, scheduling.ErrDoesNotFit):
+		err = apierror.FailedPrecondition("%w", errActorDoesNotFit).WithCause(err)
+	case errors.Is(err, scheduling.ErrNoCapacity):
+		err = assignErr
+	}
+	if err != nil {
+		outcome := ateattr.SchedulerOutcomeError
+		if errors.Is(err, errNoWorkerRoom) {
+			outcome = ateattr.SchedulerOutcomeNoCapacity
 		}
+		w.instruments.recordSchedulerAssignment(ctx, time.Since(start), outcome, "", "", snapshotSandboxClass(actor), err)
 		return nil, err
 	}
 
@@ -150,7 +162,7 @@ func (w *ActorWorkflow) recordDetach(ctx context.Context, actorRef resources.Act
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrVersionConflict) {
-			return nil, apierror.Aborted("concurrent update conflict, please retry")
+			return nil, apierror.Aborted("concurrent update conflict, please retry").WithCause(err)
 		}
 		return nil, fmt.Errorf("while recording the detach of Actor %s from node %q: %w", actorRef, node, err)
 	}
@@ -176,7 +188,7 @@ func (w *ActorWorkflow) recordGoneNode(ctx context.Context, actorRef resources.A
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrVersionConflict) {
-			return nil, apierror.Aborted("Actor %s changed during the resume, please retry", actorRef)
+			return nil, apierror.Aborted("Actor %s changed during the resume, please retry", actorRef).WithCause(err)
 		}
 		return nil, fmt.Errorf("while releasing Actor %s from deleted node %q: %w", actorRef, node, err)
 	}

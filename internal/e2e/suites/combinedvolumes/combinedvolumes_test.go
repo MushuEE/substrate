@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -163,7 +163,7 @@ func buildFixtureImage(t *testing.T, repo string) string {
 func storageClassOrEmpty(ctx context.Context, t *testing.T, clients *e2e.Clients) string {
 	t.Helper()
 
-	if !preview.IsEnabled(preview.GateExternalVolumes) {
+	if !e2e.PreviewEnabled(preview.GateExternalVolumes) {
 		t.Logf("preview gate %q is not enabled; the external-volume cases will be skipped", preview.GateExternalVolumes)
 		return ""
 	}

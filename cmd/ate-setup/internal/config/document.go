@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -47,9 +47,8 @@ type DocumentMetadata struct {
 	Outcome Outcome `json:"outcome,omitempty"`
 	// FailedAt is the command that returned an error, for a failed run.
 	FailedAt string `json:"failedAt,omitempty"`
-	// SubstrateVersion is the Substrate release the run installed: the
-	// version stamped into the binaries it built, or the image tag of a
-	// prebuilt install.
+	// SubstrateVersion is the Substrate release the run installed, or the
+	// recorded source when a retry fails before its target can be established.
 	SubstrateVersion string `json:"substrateVersion,omitempty"`
 	// WrittenAt and WrittenBy identify the run for a reader comparing two
 	// documents.

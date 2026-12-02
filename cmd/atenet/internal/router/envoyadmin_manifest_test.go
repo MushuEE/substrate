@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -75,6 +75,7 @@ type envoyAdminBootstrap struct {
 		} `json:"listeners"`
 		Clusters []struct {
 			Name           string `json:"name"`
+			Type           string `json:"type"`
 			LoadAssignment struct {
 				Endpoints []struct {
 					LbEndpoints []struct {

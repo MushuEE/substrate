@@ -1,6 +1,6 @@
 //go:build linux
 
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"go.ate.dev/substrate/internal/apierror"
@@ -90,7 +91,7 @@ func (s *AteWorkerService) CheckpointWorkload(ctx context.Context, req *ateworke
 
 	ctx, cancel := ateworker.CheckpointContext(ctx)
 	defer cancel()
-	defer s.inFlight.Add(req.GetActorUid(), rpcCheckpointWorkload, nil)()
+	defer s.inFlight.Add(req.GetActorUid(), rpcCheckpointWorkload)()
 
 	// Per-phase timing, recorded on the way out so a failed checkpoint still
 	// reports the phases it completed, and the failing step its elapsed time.
@@ -199,15 +200,22 @@ func (s *AteWorkerService) CheckpointWorkload(ctx context.Context, req *ateworke
 	//     VOLUMES the workload cold-starts on restore, discarding rootfs state.
 	shipsRootfs := includesRootfs(scope)
 	var durableFiles []string
+	var snapshotRelease func()
+	defer func() {
+		if snapshotRelease != nil {
+			snapshotRelease()
+		}
+	}()
 	g, gctx := errgroup.WithContext(ctx)
 	if scope == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY {
 		g.Go(func() error {
 			t := time.Now()
-			d, err := s.snapshotVMState(gctx, client, ra, actorUID, checkpointDir)
+			d, release, err := s.snapshotVMState(gctx, client, ra, actorUID, checkpointDir)
 			if err != nil {
 				d = time.Since(t)
 			}
 			dSnapshot = d
+			snapshotRelease = release
 			return err
 		})
 	}
@@ -215,7 +223,7 @@ func (s *AteWorkerService) CheckpointWorkload(ctx context.Context, req *ateworke
 		g.Go(func() error {
 			t := time.Now()
 			var err error
-			durableFiles, err = tarDurableVolumes(gctx, actorDirs.GetDurableDirVolumeMountsDir(), checkpointDir, durableVolumeNames(req.GetSpec().GetContainers()))
+			durableFiles, err = s.tarDurableVolumes(gctx, actorDirs.GetDurableDirVolumeMountsDir(), checkpointDir, durableVolumeNames(req.GetSpec().GetContainers()))
 			dDurable = time.Since(t)
 			return err
 		})
@@ -223,7 +231,7 @@ func (s *AteWorkerService) CheckpointWorkload(ctx context.Context, req *ateworke
 	if shipsRootfs {
 		g.Go(func() error {
 			t := time.Now()
-			err := tarRootfsUpper(gctx, rootfsUpperDir(actorDirs), checkpointDir, containerNames(req.GetSpec().GetContainers()))
+			err := s.tarRootfsUpper(gctx, rootfsUpperDir(actorDirs), checkpointDir, containerNames(req.GetSpec().GetContainers()))
 			dUpper = time.Since(t)
 			return err
 		})
@@ -242,7 +250,9 @@ func (s *AteWorkerService) CheckpointWorkload(ctx context.Context, req *ateworke
 	}
 
 	// Tear down: the actor returns to "available". Best-effort; the snapshot is
-	// already on disk for atelet to ship.
+	// already on disk for atelet to ship. Teardown removes the leaf, so there is
+	// no memory.high or memory watch to put back.
+	snapshotRelease = nil
 	tTeardown := time.Now()
 	if err := s.terminateWorkload(ctx, attribution, actorDirs); err != nil {
 		slog.WarnContext(ctx, "failed to terminate workload after checkpoint",
@@ -271,8 +281,9 @@ func (s *AteWorkerService) CheckpointWorkload(ctx context.Context, req *ateworke
 
 // snapshotVMState captures the paused guest into checkpointDir: the CH snapshot
 // (config.json + state.json + memory-ranges) plus the base-id the restore side
-// needs, and returns how long the snapshot itself took.
-func (s *AteWorkerService) snapshotVMState(ctx context.Context, client *ch.Client, ra *runningActor, actorUID, checkpointDir string) (time.Duration, error) {
+// needs, and returns how long the snapshot itself took and writeSnapshot's
+// release func.
+func (s *AteWorkerService) snapshotVMState(ctx context.Context, client *ch.Client, ra *runningActor, actorUID, checkpointDir string) (time.Duration, func(), error) {
 	// Record the FROZEN base id (the id the guest's virtio-fs find-paths are pinned
 	// to, <baseID>/rootfs). For a cold-run actor this is its own id; for a restored
 	// actor it is the golden id propagated via ra.baseID (set from the snapshot we
@@ -285,13 +296,14 @@ func (s *AteWorkerService) snapshotVMState(ctx context.Context, client *ch.Clien
 		baseID = ra.baseID
 	}
 	if err := os.WriteFile(filepath.Join(checkpointDir, baseIDFile), []byte(baseID), 0o600); err != nil {
-		return 0, fmt.Errorf("while writing %s: %w", baseIDFile, err)
+		return 0, nil, fmt.Errorf("while writing %s: %w", baseIDFile, err)
 	}
 
 	slog.InfoContext(ctx, "Snapshotting guest", slog.String("id", actorUID), slog.String("dir", checkpointDir))
 	tSnapshot := time.Now()
-	if err := s.writeSnapshot(ctx, client, ra, actorUID, checkpointDir); err != nil {
-		return 0, err
+	borrowed, release, err := s.writeSnapshot(ctx, client, ra, actorUID, checkpointDir)
+	if err != nil {
+		return 0, nil, err
 	}
 	dSnapshot := time.Since(tSnapshot)
 
@@ -310,15 +322,22 @@ func (s *AteWorkerService) snapshotVMState(ctx context.Context, client *ch.Clien
 	} else if ra != nil && ra.restoreSourceDir != "" {
 		tMerge := time.Now()
 		if err := mergeOnDemandDelta(ctx, ra.restoreSourceDir, checkpointDir, ra.preserveRestoreSource); err != nil {
-			return 0, fmt.Errorf("while merging OnDemand delta into restore source: %w", err)
+			s.writeBackSnapshot(ctx, actorUID, checkpointDir, borrowed)
+			release()
+			return 0, nil, fmt.Errorf("while merging OnDemand delta into restore source: %w", err)
 		}
 		slog.InfoContext(ctx, "Merged OnDemand delta into base (complete snapshot)",
 			slog.String("id", actorUID), slog.Duration("merge", time.Since(tMerge)))
 	}
 
+	// Clean pages can be reclaimed, and dropped once a restore has read them.
+	// Start writeback after mergeOnDemandDelta so it tracks the final merged
+	// memory-ranges inode rather than the unlinked delta file.
+	s.writeBackSnapshot(ctx, actorUID, checkpointDir, borrowed)
+
 	// The RO lower never ships (reconstructed from the OCI image at restore).
 	// The disk-backed upper ships as its own tar from CheckpointWorkload; a
-	return dSnapshot, nil
+	return dSnapshot, release, nil
 }
 
 // snapshotWriteHeadroom is how far the actor's cgroup may grow past the paused
@@ -337,18 +356,31 @@ const (
 // the whole pod, and every actor on it, so the leaf may only grow into what the
 // actor booked and the guest left untouched, plus what it can borrow, and the
 // kernel throttles CH to the disk past that.
-func (s *AteWorkerService) writeSnapshot(ctx context.Context, client *ch.Client, ra *runningActor, actorUID, checkpointDir string) error {
+//
+// It returns what it borrowed, for the caller to Return once the snapshot is on
+// disk, and a func that puts the leaf's memory.high and memory watch back, for
+// when the guest keeps running. Putting memory.high back while the paused guest
+// still holds its memory makes the kernel reclaim the snapshot CH just wrote.
+// On error the loan comes back once whatever CH wrote is on disk or removed.
+func (s *AteWorkerService) writeSnapshot(ctx context.Context, client *ch.Client, ra *runningActor, actorUID, checkpointDir string) (int64, func(), error) {
 	if s.snapshotWrites != nil {
 		select {
 		case s.snapshotWrites <- struct{}{}:
 			defer func() { <-s.snapshotWrites }()
 		case <-ctx.Done():
-			return fmt.Errorf("while waiting to snapshot: %w", ctx.Err())
+			return 0, nil, fmt.Errorf("while waiting to snapshot: %w", ctx.Err())
+		}
+	}
+	var releases []func()
+	releaseAll := func() {
+		for _, release := range slices.Backward(releases) {
+			release()
 		}
 	}
 	// the page cache the write adds isn't the actor running away
 	if ra != nil {
-		defer ra.memory.Resume(ra.memory.Pause())
+		limit := ra.memory.Pause()
+		releases = append(releases, func() { ra.memory.Resume(limit) })
 	}
 	var borrowed int64
 	// the write caches about as much as the guest has populated, which is
@@ -364,7 +396,7 @@ func (s *AteWorkerService) writeSnapshot(ctx context.Context, client *ch.Client,
 		if err != nil {
 			slog.WarnContext(ctx, "Snapshotting under the actor's memory limit", slog.String("id", actorUID), slog.Any("err", err))
 		} else {
-			defer release()
+			releases = append(releases, release)
 		}
 	}
 	if err != nil || borrowed < current {
@@ -376,15 +408,20 @@ func (s *AteWorkerService) writeSnapshot(ctx context.Context, client *ch.Client,
 		if err != nil {
 			slog.WarnContext(ctx, "Snapshotting without a page cache limit", slog.String("id", actorUID), slog.Any("err", err))
 		} else {
-			defer release()
+			releases = append(releases, release)
 		}
 	}
 	if err := client.Snapshot(ctx, checkpointDir); err != nil {
-		s.borrow.Return(borrowed)
-		return fmt.Errorf("while snapshotting guest: %w", err)
+		s.writeBackSnapshot(ctx, actorUID, checkpointDir, borrowed)
+		releaseAll()
+		return 0, nil, fmt.Errorf("while snapshotting guest: %w", err)
 	}
-	// clean pages can be reclaimed, and dropped once a restore has read them.
-	// the tars sync themselves
+	return borrowed, releaseAll, nil
+}
+
+// writeBackSnapshot returns borrowed once the snapshot files in checkpointDir
+// are on disk or removed, or right away if there are none.
+func (s *AteWorkerService) writeBackSnapshot(ctx context.Context, actorUID, checkpointDir string, borrowed int64) {
 	var written []string
 	for _, name := range []string{"config.json", "state.json", memoryRangesFile} {
 		p := filepath.Join(checkpointDir, name)
@@ -396,7 +433,6 @@ func (s *AteWorkerService) writeSnapshot(ctx context.Context, client *ch.Client,
 		s.borrow.Return(borrowed)
 		slog.WarnContext(ctx, "Failed to start snapshot writeback", slog.String("id", actorUID), slog.Any("err", err))
 	}
-	return nil
 }
 
 // mergeOnDemandDelta merges the OnDemand delta in checkpointDir with the base in

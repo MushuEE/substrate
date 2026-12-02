@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -52,7 +52,7 @@ func (g *gcsClient) PutSparseFile(ctx context.Context, bucket, object string, f 
 	}
 	res = writeContentResult{logicalBytes: size, populatedBytes: populated, sparse: true}
 
-	n := min(sparsePartCount(populated), maxParts)
+	n := min(sparsePartCount(populated, len(exts)), maxParts)
 	if n < 2 {
 		// Too small to be worth splitting; the plain streaming path handles it.
 		return res, errSparseTooSmall

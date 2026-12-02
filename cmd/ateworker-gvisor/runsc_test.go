@@ -1,6 +1,6 @@
 //go:build linux
 
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -206,6 +206,31 @@ func TestBuildArgs(t *testing.T) {
 				t.Errorf("buildArgs(%q, %q, %v) = %v, want %v", tc.command, tc.containerName, tc.extraArgs, got, tc.want)
 			}
 		})
+	}
+}
+
+// Verify that GOMAXPROCS is stripped out from runsc's env.
+func TestCommandCapsGOMAXPROCS(t *testing.T) {
+	t.Setenv("GOMAXPROCS", "64")
+	t.Setenv("ATE_TEST_INHERITED", "1")
+
+	r := &runsc{path: "/usr/local/bin/runsc"}
+	cmd := r.command(context.Background(), []string{"state", "app"})
+
+	if want := []string{"/usr/local/bin/runsc", "state", "app"}; !slices.Equal(cmd.Args, want) {
+		t.Errorf("command args = %v, want %v", cmd.Args, want)
+	}
+	var maxProcs []string
+	for _, e := range cmd.Env {
+		if strings.HasPrefix(e, "GOMAXPROCS=") {
+			maxProcs = append(maxProcs, e)
+		}
+	}
+	if want := []string{"GOMAXPROCS=2"}; !slices.Equal(maxProcs, want) {
+		t.Errorf("command environment has %v, want %v", maxProcs, want)
+	}
+	if !slices.Contains(cmd.Env, "ATE_TEST_INHERITED=1") {
+		t.Error("command environment lost the worker's other variables")
 	}
 }
 

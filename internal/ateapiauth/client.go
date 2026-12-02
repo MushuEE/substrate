@@ -1,4 +1,4 @@
-//  Copyright 2026 Google LLC
+//  Copyright 2026 The Agent Substrate Authors
 //
 //  Licensed under the Apache License, Version 2.0 (the "License");
 //  you may not use this file except in compliance with the License.
@@ -19,19 +19,16 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.ate.dev/substrate/internal/credbundle"
-	"go.ate.dev/substrate/internal/k8sresolver"
+	"go.ate.dev/substrate/internal/grpclb"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
-	"k8s.io/client-go/kubernetes"
+	"google.golang.org/grpc/keepalive"
 )
 
 const DefaultServiceAccountCAFile = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
-
-// roundRobinServiceConfig spreads RPCs across every address the resolver
-// returns.
-const roundRobinServiceConfig = `{"loadBalancingConfig": [{"round_robin":{}}]}`
 
 // ClientConfig configures how to dial the ateapi gRPC server with mutual TLS.
 // The credential bundle is re-read on every handshake so in-place
@@ -47,10 +44,6 @@ type ClientConfig struct {
 	// ClientCredBundle is a PEM file containing the client certificate chain
 	// and PKCS8 private key presented to the server. Required.
 	ClientCredBundle string
-
-	// K8sClient is an optional Kubernetes client. When provided, an EndpointSlice
-	// resolver builder using this client will be attached to DialOptions.
-	K8sClient kubernetes.Interface
 }
 
 // DialOptions returns the grpc.DialOption set described by cfg, suitable to
@@ -93,10 +86,14 @@ func DialOptions(cfg ClientConfig) ([]grpc.DialOption, error) {
 	}
 
 	opts := []grpc.DialOption{
-		grpc.WithDefaultServiceConfig(roundRobinServiceConfig),
-	}
-	if cfg.K8sClient != nil {
-		opts = append(opts, grpc.WithResolvers(k8sresolver.NewBuilder(cfg.K8sClient)))
+		grpc.WithDefaultServiceConfig(grpclb.RoundRobinServiceConfig),
+		// Without pings, an RPC on a connection to a node that disappeared
+		// hangs until the kernel gives up, about 15 minutes by default.
+		// ate-api-server's keepalive EnforcementPolicy allows this rate.
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{
+			Time:    time.Minute,
+			Timeout: 10 * time.Second,
+		}),
 	}
 
 	tlsCfg.GetClientCertificate = credbundle.ClientLoader(cfg.ClientCredBundle)

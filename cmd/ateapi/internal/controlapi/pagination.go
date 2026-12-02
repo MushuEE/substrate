@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -39,10 +39,10 @@ func toStoreListOptions(opts *ateapi.ListOptions) store.ListOptions {
 
 func mapListError(err error) error {
 	if errors.Is(err, store.ErrInvalidPageToken) {
-		return apierror.InvalidArgument("invalid page_token")
+		return apierror.InvalidArgument("invalid page_token").WithCause(err)
 	}
 	if errors.Is(err, store.ErrInvalidPageSize) {
-		return apierror.InvalidArgument("invalid page_size")
+		return apierror.InvalidArgument("invalid page_size").WithCause(err)
 	}
 	return err
 }

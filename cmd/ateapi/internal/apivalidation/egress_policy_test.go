@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -22,6 +22,7 @@ import (
 
 	"go.ate.dev/substrate/api/ateapi/v1"
 	"go.ate.dev/substrate/cmd/ateapi/internal/defaults"
+	"go.ate.dev/substrate/internal/preview"
 	"go.ate.dev/substrate/internal/resources"
 	"google.golang.org/protobuf/proto"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -169,7 +170,7 @@ func TestValidateCreateActorEgressPolicyRequest(t *testing.T) {
 			return r
 		}(),
 		want: field.ErrorList{
-			field.Invalid(field.NewPath("egress_policy", "metadata", "name"), "other", `must be "default"`).WithOrigin("custom=default"),
+			field.Invalid(field.NewPath("egress_policy", "metadata", "name"), "other", `must be "default"`).WithOrigin("format=ate-singleton-name"),
 		},
 	}, {
 		name: "mismatched policy atespace",
@@ -182,9 +183,10 @@ func TestValidateCreateActorEgressPolicyRequest(t *testing.T) {
 			field.Invalid(field.NewPath("egress_policy", "metadata", "atespace"), "other", "must match actor.atespace"),
 		},
 	}}
+	gates := preview.NewForTest(t)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assertValidateErr(t, ValidateCreateActorEgressPolicyRequest(context.Background(), tc.req), tc.want)
+			assertValidateErr(t, ValidateCreateActorEgressPolicyRequest(context.Background(), gates, tc.req), tc.want)
 		})
 	}
 }
@@ -267,12 +269,13 @@ func TestValidateGetActorEgressPolicyRequest(t *testing.T) {
 			return r
 		}(),
 		want: field.ErrorList{
-			field.Invalid(field.NewPath("name"), nil, "").WithOrigin("custom=default"),
+			field.Invalid(field.NewPath("name"), nil, "").WithOrigin("format=ate-singleton-name"),
 		},
 	}}
+	gates := preview.NewForTest(t)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assertValidateErr(t, ValidateGetActorEgressPolicyRequest(context.Background(), tc.req), tc.want)
+			assertValidateErr(t, ValidateGetActorEgressPolicyRequest(context.Background(), gates, tc.req), tc.want)
 		})
 	}
 }
@@ -332,9 +335,10 @@ func TestValidateUpdateActorEgressPolicyRequest(t *testing.T) {
 			field.Required(field.NewPath("egress_policy", "rules").Index(0).Child("http", "hostnames"), ""),
 		},
 	}}
+	gates := preview.NewForTest(t)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assertValidateErr(t, ValidateUpdateActorEgressPolicyRequest(context.Background(), tc.req), tc.want)
+			assertValidateErr(t, ValidateUpdateActorEgressPolicyRequest(context.Background(), gates, tc.req), tc.want)
 		})
 	}
 }
@@ -417,12 +421,13 @@ func TestValidateDeleteActorEgressPolicyRequest(t *testing.T) {
 			return r
 		}(),
 		want: field.ErrorList{
-			field.Invalid(field.NewPath("name"), nil, "").WithOrigin("custom=default"),
+			field.Invalid(field.NewPath("name"), nil, "").WithOrigin("format=ate-singleton-name"),
 		},
 	}}
+	gates := preview.NewForTest(t)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assertValidateErr(t, ValidateDeleteActorEgressPolicyRequest(context.Background(), tc.req), tc.want)
+			assertValidateErr(t, ValidateDeleteActorEgressPolicyRequest(context.Background(), gates, tc.req), tc.want)
 		})
 	}
 }
@@ -799,7 +804,7 @@ func TestValidateEgressPolicyRules(t *testing.T) {
 			p.Rules[0].Http.Effects.ReplaceHeaders[0].Header = "bad header"
 		},
 		want: field.ErrorList{
-			field.Invalid(staticHeader.Child("header"), "bad header", "must be an HTTP header name"),
+			field.Invalid(staticHeader.Child("header"), "bad header", "must be an HTTP header name").WithOrigin("format=ate-http-header-name"),
 		},
 	}, {
 		name: "duplicate header",
@@ -852,7 +857,7 @@ func TestValidateEgressPolicyRules(t *testing.T) {
 			p.Rules[0].Http.Effects.ReplaceHeaders[0].Prefix = "Bearer\r"
 		},
 		want: field.ErrorList{
-			field.Invalid(staticHeader.Child("prefix"), "Bearer\r", "must be a valid HTTP field value prefix"),
+			field.Invalid(staticHeader.Child("prefix"), "Bearer\r", "must be a valid HTTP field value").WithOrigin("format=ate-http-header-value"),
 		},
 	}, {
 		name: "no credential source",
@@ -994,6 +999,7 @@ func TestValidateEgressPolicyRules(t *testing.T) {
 			field.Required(rule.Child("https", "effects"), "at least one effect must be specified"),
 		},
 	}}
+	gates := preview.NewForTest(t)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			req := validReq()
@@ -1001,7 +1007,7 @@ func TestValidateEgressPolicyRules(t *testing.T) {
 				tc.mutate(req.EgressPolicy)
 			}
 			defaults.Apply(req.EgressPolicy)
-			assertValidateErr(t, ValidateCreateActorEgressPolicyRequest(context.Background(), req), tc.want)
+			assertValidateErr(t, ValidateCreateActorEgressPolicyRequest(context.Background(), gates, req), tc.want)
 		})
 	}
 }
@@ -1026,32 +1032,6 @@ func TestCredentialURIValidation(t *testing.T) {
 	} {
 		if validCredentialURI(uri) {
 			t.Errorf("validCredentialURI(%q) = true", uri)
-		}
-	}
-}
-
-func TestHeaderValueValidation(t *testing.T) {
-	for _, value := range []string{"Bearer token", "value\tvalue", "\u0080\u0081"} {
-		if !validHeaderValue(value) {
-			t.Errorf("validHeaderValue(%q) = false", value)
-		}
-	}
-	for _, value := range []string{"a\rb", "a\nb", "a\x00b", "a\x1fb", "a\x7fb"} {
-		if validHeaderValue(value) {
-			t.Errorf("validHeaderValue(%q) = true", value)
-		}
-	}
-}
-
-func TestHeaderNameValidation(t *testing.T) {
-	for _, value := range []string{"Authorization", "x-custom_header", "!#$%&'*+-.^_`|~"} {
-		if !validHeaderName(value) {
-			t.Errorf("validHeaderName(%q) = false", value)
-		}
-	}
-	for _, value := range []string{"", "bad header", "bad:header", "héader"} {
-		if validHeaderName(value) {
-			t.Errorf("validHeaderName(%q) = true", value)
 		}
 	}
 }

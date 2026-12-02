@@ -1,4 +1,4 @@
-# Copyright 2026 Google LLC
+# Copyright 2026 The Agent Substrate Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -26,7 +26,14 @@ the sole owner of AgentSessionUser load.
 
 import os
 
-if os.environ.get("LOCUST_NO_AGENTSESSION_USER") != "1":
+
+def workloads(test):
+    """deploy.sh's default workloads, sized from the test's tests.yaml entry."""
+    return [("deploy_sh", test)]
+
+
+# The orchestrator sets LOCUST_NO_USERS=1 to call workloads() without locust.
+if os.environ.get("LOCUST_NO_AGENTSESSION_USER") != "1" and os.environ.get("LOCUST_NO_USERS") != "1":
     from locust import User, task
 
     from common.boomer_config import init_boomer_config

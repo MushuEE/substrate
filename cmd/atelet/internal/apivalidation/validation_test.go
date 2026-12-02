@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 The Agent Substrate Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -250,6 +250,13 @@ func TestValidateRunRequest(t *testing.T) {
 	}{{
 		name: "valid",
 		obj:  valid(),
+	}, {
+		name: "valid execution_uid",
+		obj:  valid(func(r *ateletpb.RunRequest) { r.ExecutionUid = "754f3dc4-2996-41c4-8e5a-a1b79e6678d5" }),
+	}, {
+		name: "invalid execution_uid",
+		obj:  valid(func(r *ateletpb.RunRequest) { r.ExecutionUid = "invalid" }),
+		want: field.ErrorList{field.Invalid(field.NewPath("execution_uid"), nil, "").WithOrigin("format=k8s-uuid")},
 	}, {
 		name: "missing worker_pod_uid",
 		obj:  valid(func(r *ateletpb.RunRequest) { r.WorkerPodUid = "" }),
@@ -599,6 +606,13 @@ func TestValidateRestoreRequest(t *testing.T) {
 	}{{
 		name: "valid",
 		obj:  valid(),
+	}, {
+		name: "valid execution_uid",
+		obj:  valid(func(r *ateletpb.RestoreRequest) { r.ExecutionUid = "754f3dc4-2996-41c4-8e5a-a1b79e6678d5" }),
+	}, {
+		name: "invalid execution_uid",
+		obj:  valid(func(r *ateletpb.RestoreRequest) { r.ExecutionUid = "invalid" }),
+		want: field.ErrorList{field.Invalid(field.NewPath("execution_uid"), nil, "").WithOrigin("format=k8s-uuid")},
 	}, {
 		name: "missing object storage",
 		obj:  valid(func(r *ateletpb.RestoreRequest) { r.Snapshot.Object = nil }),
@@ -1448,7 +1462,7 @@ func TestValidateVolume(t *testing.T) {
 		}, {
 			name: "external: storage_volume_id with a control character",
 			obj:  external(func(e *ateletpb.ExternalVolumeSource) { e.StorageVolumeId = "vol\x01" }),
-			want: field.ErrorList{field.Invalid(extPath.Child("storage_volume_id"), nil, "")},
+			want: field.ErrorList{field.Invalid(extPath.Child("storage_volume_id"), nil, "").WithOrigin("format=ate-volume-storage-id")},
 		}, {
 			name: "external: storage_volume_id too long",
 			obj:  external(func(e *ateletpb.ExternalVolumeSource) { e.StorageVolumeId = strings.Repeat("x", 257) }),
@@ -1459,7 +1473,7 @@ func TestValidateVolume(t *testing.T) {
 		}, {
 			name: "external: invalid volume_type: uppercase",
 			obj:  external(func(e *ateletpb.ExternalVolumeSource) { e.VolumeType = "substrate.io/Mock" }),
-			want: field.ErrorList{field.Invalid(extPath.Child("volume_type"), nil, "")},
+			want: field.ErrorList{field.Invalid(extPath.Child("volume_type"), nil, "").WithOrigin("format=ate-volume-type-name")},
 		}, {
 			name: "external: volume_context with one long value, as a CSI driver may return",
 			obj: external(func(e *ateletpb.ExternalVolumeSource) {
@@ -1721,7 +1735,7 @@ func TestValidateContainer(t *testing.T) {
 		}, {
 			name: "env: name with equals sign",
 			obj:  env(func(e *ateletpb.EnvVar) { e.Name = "A=B" }),
-			want: field.ErrorList{field.Invalid(envPath.Child("name"), nil, "")},
+			want: field.ErrorList{field.Invalid(envPath.Child("name"), nil, "").WithOrigin("format=ate-env-var-name")},
 		}, {
 			name: "env: name too long",
 			obj:  env(func(e *ateletpb.EnvVar) { e.Name = strings.Repeat("N", 257) }),
@@ -1785,7 +1799,7 @@ func TestValidateContainer(t *testing.T) {
 		}, {
 			name: "probe: path without a leading slash",
 			obj:  probe(func(p *ateletpb.WakeupProbe) { p.HttpGet.Path = "healthz" }),
-			want: field.ErrorList{field.Invalid(httpGetPath.Child("path"), nil, "")},
+			want: field.ErrorList{field.Invalid(httpGetPath.Child("path"), nil, "").WithOrigin("format=ate-http-probe-path")},
 		}, {
 			name: "probe: missing port",
 			obj:  probe(func(p *ateletpb.WakeupProbe) { p.HttpGet.Port = 0 }),
@@ -1816,8 +1830,18 @@ func TestValidateContainer(t *testing.T) {
 			obj:  caps(nil, []string{"NET_ADIMN"}),
 			want: field.ErrorList{field.NotSupported[string](capsPath.Child("drop").Index(0), nil, nil)},
 		}, {
+			name: "capabilities: add outside the allowlist rejected",
+			obj:  caps([]string{"MKNOD", "SYS_ADMIN"}, nil),
+			want: field.ErrorList{
+				field.NotSupported[string](capsPath.Child("add").Index(0), nil, nil),
+				field.NotSupported[string](capsPath.Child("add").Index(1), nil, nil),
+			},
+		}, {
+			name: "capabilities: drop outside the allowlist accepted",
+			obj:  caps(nil, []string{"MKNOD", "SYS_ADMIN"}),
+		}, {
 			name: "capabilities: duplicate rejected by the set",
-			obj:  caps([]string{"SYS_TIME", "SYS_TIME"}, nil),
+			obj:  caps([]string{"SETUID", "SETUID"}, nil),
 			want: field.ErrorList{field.Duplicate(capsPath.Child("add").Index(1), nil)},
 		},
 
