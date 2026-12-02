@@ -21,3 +21,5 @@ import _ "embed"
 //
 //go:embed ateapi.proto
 var Source string
+
+// Trial dummy comment for CODEOWNERS cross-area block test.
